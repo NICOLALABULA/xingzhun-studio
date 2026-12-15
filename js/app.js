@@ -10,6 +10,7 @@
 
   const WARMUP_PLAN = [
     'proportion', 'proportion', 'proportion',
+    'dualSegment', 'dualSegment', 'dualSegment',
     'angle', 'angle', 'angle',
     'aspect', 'aspect', 'aspect',
     'triangulation', 'triangulation', 'triangulation'
@@ -212,6 +213,8 @@
     switch (spec.drill) {
       case 'proportion':
         return Drills.evaluateProportion(spec, ans.ratio);
+      case 'dualSegment':
+        return Drills.evaluateDualSegment(spec, ans.ratio1, ans.ratio2, stage.getDualSegmentChordAngleDiff());
       case 'angle':
         return Drills.evaluateAngle(spec, ans.angleDeg);
       case 'aspect':

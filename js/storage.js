@@ -175,7 +175,7 @@
   }
 
   function getOverallProgress() {
-    const drills = ['proportion', 'angle', 'aspect', 'triangulation'];
+    const drills = ['proportion', 'dualSegment', 'angle', 'aspect', 'triangulation'];
     const valid = drills
       .map((d) => getProgressTrend(d, 'all'))
       .filter((t) => t.status !== 'insufficient');
@@ -227,6 +227,26 @@
         badge: `习惯${dir}`,
         level: 'warn',
         text: `近 ${list.length} 题平均偏移 ${avgSigned > 0 ? '+' : ''}${avgSigned.toFixed(1)}%，倾向把比例估得${dir}。建议：${fix}，多看剩余负线段长度。`
+      };
+    }
+
+    if (drill === 'dualSegment') {
+      if (Math.abs(avgSigned) < 1.0) {
+        return {
+          ready: true,
+          count: list.length,
+          badge: '双线均衡',
+          level: 'good',
+          text: `双线连点整体偏移均值 ${avgSigned >= 0 ? '+' : ''}${avgSigned.toFixed(1)}%（平均误差 ${avgAbs.toFixed(1)}%），两端比例与连线斜率把控稳定。`
+        };
+      }
+      const dir = avgSigned > 0 ? '整体偏终点' : '整体偏起点';
+      return {
+        ready: true,
+        count: list.length,
+        badge: `连线${dir}`,
+        level: 'warn',
+        text: `近 ${list.length} 题双线落点倾向${dir}（${avgSigned > 0 ? '+' : ''}${avgSigned.toFixed(1)}%）。建议先核对连线本身的倾斜角度，再微调两端比例。`
       };
     }
 

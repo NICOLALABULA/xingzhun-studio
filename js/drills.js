@@ -43,6 +43,15 @@
         hard: '硬核模式：参考线与目标线长度、倾角均不同，凭纯比例直觉定点'
       }
     },
+    dualSegment: {
+      name: '双线连点',
+      unit: '%',
+      prompt: {
+        easy: '判断两点在双线（平行/相交）上的比例，在作画区定位两点并连线',
+        normal: '双线已缩放！同时判断两条线段上的比例与连线斜率，拖动或点选连线',
+        hard: '硬核模式：缩放 + 旋转双线，综合考验双边比例与连线倾角直觉'
+      }
+    },
     angle: {
       name: '角度精准复刻',
       unit: '°',
@@ -325,9 +334,120 @@
     };
   }
 
+  /* -------------------- 5. Dual-Segment Point & Connect -------------------- */
+  function createDualSegment(difficulty) {
+    const relation = Math.random() > 0.48 ? 'parallel' : 'intersecting';
+    const ratio1 = rand(0.16, 0.84);
+    const ratio2 = rand(0.16, 0.84);
+
+    // Define normalized line pair in local unit space [-0.5..0.5]
+    let l1, l2;
+    if (relation === 'parallel') {
+      const gap = rand(0.38, 0.56);
+      const shear = difficulty === 'easy' ? 0 : rand(-0.14, 0.14);
+      const len2Factor = difficulty === 'easy' ? 1 : rand(0.78, 1.12);
+      l1 = { a: { x: -0.45, y: -gap / 2 }, b: { x: 0.45, y: -gap / 2 } };
+      l2 = {
+        a: { x: -0.45 * len2Factor + shear, y: gap / 2 },
+        b: { x: 0.45 * len2Factor + shear, y: gap / 2 }
+      };
+    } else {
+      // Intersecting V or X pair
+      const isX = difficulty !== 'easy' && Math.random() > 0.55;
+      const spreadDeg = rand(52, 118);
+      const halfRad = degToRad(spreadDeg / 2);
+      if (isX) {
+        // Crossing X lines near center
+        const len1 = 0.88;
+        const len2 = rand(0.76, 0.92);
+        const cx = rand(-0.08, 0.08);
+        const cy = rand(-0.08, 0.08);
+        l1 = {
+          a: { x: cx - Math.cos(halfRad) * len1 * 0.5, y: cy - Math.sin(halfRad) * len1 * 0.5 },
+          b: { x: cx + Math.cos(halfRad) * len1 * 0.5, y: cy + Math.sin(halfRad) * len1 * 0.5 }
+        };
+        l2 = {
+          a: { x: cx - Math.cos(-halfRad) * len2 * 0.5, y: cy - Math.sin(-halfRad) * len2 * 0.5 },
+          b: { x: cx + Math.cos(-halfRad) * len2 * 0.5, y: cy + Math.sin(-halfRad) * len2 * 0.5 }
+        };
+      } else {
+        // V-corner meeting at a vertex
+        const vx = -0.34;
+        const vy = 0.24;
+        const baseAngle = rand(-12, 12);
+        const a1 = degToRad(baseAngle - spreadDeg * 0.72);
+        const a2 = degToRad(baseAngle + spreadDeg * 0.28);
+        const len1 = 0.78;
+        const len2 = rand(0.68, 0.82);
+        l1 = { a: { x: vx, y: vy }, b: { x: vx + Math.cos(a1) * len1, y: vy + Math.sin(a1) * len1 } };
+        l2 = { a: { x: vx, y: vy }, b: { x: vx + Math.cos(a2) * len2, y: vy + Math.sin(a2) * len2 } };
+      }
+    }
+
+    let refScale = 0.66;
+    let drawScale = 0.66;
+    let refRotDeg = 0;
+    let drawRotDeg = 0;
+    let drawShift = { x: 0, y: 0 };
+
+    if (difficulty === 'normal') {
+      const s = pickNonUnitScale(0.66, 1.32, 0.14);
+      refScale = s > 1 ? 0.52 : 0.68;
+      drawScale = clamp(refScale * s, 0.42, 0.74);
+      drawShift = { x: rand(-0.06, 0.06), y: rand(-0.06, 0.06) };
+    } else if (difficulty === 'hard') {
+      const s = pickNonUnitScale(0.58, 1.38, 0.15);
+      refScale = s > 1 ? 0.5 : 0.68;
+      drawScale = clamp(refScale * s, 0.4, 0.74);
+      refRotDeg = rand(-22, 22);
+      drawRotDeg = refRotDeg + (Math.random() > 0.5 ? 1 : -1) * rand(12, 26);
+      drawShift = { x: rand(-0.06, 0.06), y: rand(-0.06, 0.06) };
+    }
+
+    return {
+      drill: 'dualSegment',
+      difficulty,
+      relation,
+      l1,
+      l2,
+      ratio1,
+      ratio2,
+      refScale,
+      drawScale,
+      refRotDeg,
+      drawRotDeg,
+      drawShift
+    };
+  }
+
+  function evaluateDualSegment(spec, userRatio1, userRatio2, chordAngleErrDeg = null) {
+    const err1 = (userRatio1 - spec.ratio1) * 100;
+    const err2 = (userRatio2 - spec.ratio2) * 100;
+    const absError = (Math.abs(err1) + Math.abs(err2)) / 2;
+    const signedError = (err1 + err2) / 2;
+    const thresholds = spec.difficulty === 'hard' ? [2.4, 5.2, 9.5] : [2.0, 4.5, 8.5];
+    const grade = gradeFromThresholds(absError, thresholds);
+
+    const fmt = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
+    const anglePart = chordAngleErrDeg !== null ? ` · 连线倾角差 ${Math.abs(chordAngleErrDeg).toFixed(1)}°` : '';
+
+    return {
+      drill: 'dualSegment',
+      difficulty: spec.difficulty,
+      absError,
+      signedError,
+      secondarySigned: err2 - err1,
+      grade,
+      unit: '%',
+      errorText: `双线均值误差 ${absError.toFixed(1)}%`,
+      hintText: `线1 ${fmt(err1)} · 线2 ${fmt(err2)}${anglePart}`
+    };
+  }
+
   function createQuestion(drill, difficulty) {
     switch (drill) {
       case 'proportion': return createProportion(difficulty);
+      case 'dualSegment': return createDualSegment(difficulty);
       case 'angle': return createAngle(difficulty);
       case 'aspect': return createAspect(difficulty);
       case 'triangulation': return createTriangulation(difficulty);
@@ -499,15 +619,75 @@
     return { u, v, pt: chosen, fittedLines: null };
   }
 
+  function fitDualSegmentFromStroke(points, seg1A, seg1B, seg2A, seg2B) {
+    if (!points || points.length < 2) return null;
+    const fitted = fitLinePCA(points);
+    if (!fitted || fitted.length < 12) return null;
+
+    const projectRatio = (pt, a, b) => {
+      const vx = b.x - a.x;
+      const vy = b.y - a.y;
+      const lenSq = vx * vx + vy * vy;
+      if (lenSq < 1) return 0.5;
+      return clamp(((pt.x - a.x) * vx + (pt.y - a.y) * vy) / lenSq, 0.02, 0.98);
+    };
+
+    const intersectOrEndpoint = (a, b) => {
+      // First try exact stroke crossing with segment AB
+      const vx = b.x - a.x;
+      const vy = b.y - a.y;
+      const nx = -vy;
+      const ny = vx;
+      for (let i = 1; i < points.length; i++) {
+        const p0 = points[i - 1];
+        const p1 = points[i];
+        const s0 = (p0.x - a.x) * nx + (p0.y - a.y) * ny;
+        const s1 = (p1.x - a.x) * nx + (p1.y - a.y) * ny;
+        if ((s0 <= 0 && s1 >= 0) || (s0 >= 0 && s1 <= 0)) {
+          const denom = Math.abs(s0) + Math.abs(s1);
+          const frac = denom > 1e-6 ? Math.abs(s0) / denom : 0.5;
+          const ix = p0.x + (p1.x - p0.x) * frac;
+          const iy = p0.y + (p1.y - p0.y) * frac;
+          return projectRatio({ x: ix, y: iy }, a, b);
+        }
+      }
+      // Next try infinite line intersection with PCA fitted line
+      const inter = lineIntersection(fitted.centroid, fitted.dir, a, { x: vx, y: vy });
+      if (inter) {
+        const rawT = ((inter.x - a.x) * vx + (inter.y - a.y) * vy) / (vx * vx + vy * vy);
+        if (rawT >= -0.2 && rawT <= 1.2) {
+          return clamp(rawT, 0.02, 0.98);
+        }
+      }
+      // Fallback: project closer stroke endpoint onto AB
+      const first = points[0];
+      const last = points[points.length - 1];
+      const distSqToSeg = (p) => {
+        const t = projectRatio(p, a, b);
+        const px = a.x + vx * t;
+        const py = a.y + vy * t;
+        return (p.x - px) ** 2 + (p.y - py) ** 2;
+      };
+      const closer = distSqToSeg(first) <= distSqToSeg(last) ? first : last;
+      return projectRatio(closer, a, b);
+    };
+
+    const ratio1 = intersectOrEndpoint(seg1A, seg1B);
+    const ratio2 = intersectOrEndpoint(seg2A, seg2B);
+    return { ratio1, ratio2, fittedLine: fitted };
+  }
+
   global.StudioDrills = {
     DRILL_META,
     createQuestion,
     evaluateProportion,
+    evaluateDualSegment,
     evaluateAngle,
     evaluateAspect,
     evaluateTriangulation,
     fitLinePCA,
     fitProportionFromStroke,
+    fitDualSegmentFromStroke,
     fitAspectFromStrokes,
     fitTriangulationFromStrokes,
     degToRad,

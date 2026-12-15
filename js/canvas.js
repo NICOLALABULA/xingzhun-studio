@@ -10,6 +10,7 @@
     clamp,
     fitLinePCA,
     fitProportionFromStroke,
+    fitDualSegmentFromStroke,
     fitAspectFromStrokes,
     fitTriangulationFromStrokes
   } = global.StudioDrills;
@@ -35,6 +36,7 @@
       this.sketchMode = false;
       this.sketchStrokes = [];
       this.activeStroke = null;
+      this.activeDualSeg = null;
 
       this.isDragging = false;
       this.activePointerId = null;
@@ -136,7 +138,11 @@
     }
 
     hasAnswer() {
-      return this.userAnswer !== null;
+      if (!this.userAnswer) return false;
+      if (this.spec && this.spec.drill === 'dualSegment') {
+        return this.userAnswer.ratio1 !== null && this.userAnswer.ratio2 !== null;
+      }
+      return true;
     }
 
     getAnswer() {
@@ -190,6 +196,55 @@
       };
 
       return { refA, refB, refTarget, drawA, drawB, drawTruth, drawRad };
+    }
+
+    getDualSegmentGeom() {
+      const s = this.spec;
+      const transformPair = (box, scale, rotDeg, shift) => {
+        const minDim = Math.min(box.w, box.h);
+        const cx = box.x + box.w / 2 + minDim * (shift ? shift.x : 0);
+        const cy = box.y + box.h / 2 + minDim * (shift ? shift.y : 0);
+        const rad = degToRad(rotDeg);
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const len = minDim * scale;
+
+        const mapPt = (p) => ({
+          x: cx + (p.x * cos - p.y * sin) * len,
+          y: cy + (p.x * sin + p.y * cos) * len
+        });
+
+        const l1a = mapPt(s.l1.a);
+        const l1b = mapPt(s.l1.b);
+        const l2a = mapPt(s.l2.a);
+        const l2b = mapPt(s.l2.b);
+        const p1 = { x: l1a.x + (l1b.x - l1a.x) * s.ratio1, y: l1a.y + (l1b.y - l1a.y) * s.ratio1 };
+        const p2 = { x: l2a.x + (l2b.x - l2a.x) * s.ratio2, y: l2a.y + (l2b.y - l2a.y) * s.ratio2 };
+        return { l1a, l1b, l2a, l2b, p1, p2 };
+      };
+
+      const ref = transformPair(this.refBox, s.refScale, s.refRotDeg, null);
+      const draw = transformPair(this.drawBox, s.drawScale, s.drawRotDeg, s.drawShift);
+      return { ref, draw };
+    }
+
+    getDualSegmentChordAngleDiff() {
+      if (!this.spec || this.spec.drill !== 'dualSegment' || !this.hasAnswer()) return null;
+      const g = this.getDualSegmentGeom();
+      const up1 = {
+        x: g.draw.l1a.x + (g.draw.l1b.x - g.draw.l1a.x) * this.userAnswer.ratio1,
+        y: g.draw.l1a.y + (g.draw.l1b.y - g.draw.l1a.y) * this.userAnswer.ratio1
+      };
+      const up2 = {
+        x: g.draw.l2a.x + (g.draw.l2b.x - g.draw.l2a.x) * this.userAnswer.ratio2,
+        y: g.draw.l2a.y + (g.draw.l2b.y - g.draw.l2a.y) * this.userAnswer.ratio2
+      };
+      const trueDeg = radToDeg(Math.atan2(g.draw.p2.y - g.draw.p1.y, g.draw.p2.x - g.draw.p1.x));
+      const userDeg = radToDeg(Math.atan2(up2.y - up1.y, up2.x - up1.x));
+      let diff = ((userDeg - trueDeg + 180) % 360 + 360) % 360 - 180;
+      if (diff > 90) diff -= 180;
+      if (diff < -90) diff += 180;
+      return diff;
     }
 
     getAngleGeom() {
@@ -314,7 +369,8 @@
         this.activeStroke = [pt];
         this.render();
       } else {
-        this.updateAnswerFromPoint(pt);
+        this.activeDualSeg = null;
+        this.updateAnswerFromPoint(pt, true);
       }
     }
 
@@ -332,7 +388,7 @@
           }
         }
       } else {
-        this.updateAnswerFromPoint(pt);
+        this.updateAnswerFromPoint(pt, false);
       }
     }
 
@@ -340,14 +396,15 @@
       if (!this.isDragging || e.pointerId !== this.activePointerId) return;
       this.isDragging = false;
       this.activePointerId = null;
+      this.activeDualSeg = null;
 
       if (this.sketchMode && this.activeStroke) {
         const finished = this.activeStroke;
         this.activeStroke = null;
         this.processSketchStroke(finished);
         this.render();
-        const isSingleStroke = this.spec && (this.spec.drill === 'proportion' || this.spec.drill === 'angle');
-        if (this.userAnswer !== null && isSingleStroke && this.callbacks.onPointerFinish) {
+        const isSingleStroke = this.spec && (this.spec.drill === 'proportion' || this.spec.drill === 'dualSegment' || this.spec.drill === 'angle');
+        if (this.hasAnswer() && isSingleStroke && this.callbacks.onPointerFinish) {
           this.callbacks.onPointerFinish();
         }
         return;
@@ -355,7 +412,7 @@
 
       this.render();
 
-      if (this.userAnswer !== null && this.callbacks.onPointerFinish) {
+      if (this.hasAnswer() && this.callbacks.onPointerFinish) {
         this.callbacks.onPointerFinish();
       }
     }
@@ -370,6 +427,14 @@
         const ratio = fitProportionFromStroke(stroke, g.drawA, g.drawB);
         if (ratio !== null) {
           this.userAnswer = { ratio };
+          if (this.callbacks.onAnswerChange) this.callbacks.onAnswerChange(true);
+        }
+      } else if (drill === 'dualSegment') {
+        this.sketchStrokes = [stroke];
+        const g = this.getDualSegmentGeom();
+        const res = fitDualSegmentFromStroke(stroke, g.draw.l1a, g.draw.l1b, g.draw.l2a, g.draw.l2b);
+        if (res) {
+          this.userAnswer = { ratio1: res.ratio1, ratio2: res.ratio2 };
           if (this.callbacks.onAnswerChange) this.callbacks.onAnswerChange(true);
         }
       } else if (drill === 'angle') {
@@ -427,7 +492,7 @@
       ctx.restore();
     }
 
-    updateAnswerFromPoint(pt) {
+    updateAnswerFromPoint(pt, isDown = false) {
       const drill = this.spec.drill;
       let changed = false;
 
@@ -438,6 +503,43 @@
         const lenSq = vx * vx + vy * vy;
         const t = clamp(((pt.x - g.drawA.x) * vx + (pt.y - g.drawA.y) * vy) / lenSq, 0.02, 0.98);
         this.userAnswer = { ratio: t };
+        changed = true;
+      } else if (drill === 'dualSegment') {
+        const g = this.getDualSegmentGeom();
+        const distAndRatio = (a, b) => {
+          const vx = b.x - a.x;
+          const vy = b.y - a.y;
+          const lenSq = vx * vx + vy * vy;
+          const t = clamp(((pt.x - a.x) * vx + (pt.y - a.y) * vy) / lenSq, 0.02, 0.98);
+          const px = a.x + vx * t;
+          const py = a.y + vy * t;
+          return { dist: Math.hypot(pt.x - px, pt.y - py), ratio: t };
+        };
+        const r1 = distAndRatio(g.draw.l1a, g.draw.l1b);
+        const r2 = distAndRatio(g.draw.l2a, g.draw.l2b);
+
+        if (!this.userAnswer) {
+          this.userAnswer = { ratio1: null, ratio2: null };
+        }
+        const bothPlaced = this.userAnswer.ratio1 !== null && this.userAnswer.ratio2 !== null;
+
+        if (isDown || !this.activeDualSeg) {
+          this.activeDualSeg = r1.dist <= r2.dist ? 1 : 2;
+        } else if (!bothPlaced) {
+          // Allow single continuous drag from line 1 directly to line 2
+          const otherSeg = this.activeDualSeg === 1 ? 2 : 1;
+          const distToActive = this.activeDualSeg === 1 ? r1.dist : r2.dist;
+          const distToOther = otherSeg === 1 ? r1.dist : r2.dist;
+          if (distToOther < distToActive * 0.85) {
+            this.activeDualSeg = otherSeg;
+          }
+        }
+
+        if (this.activeDualSeg === 1) {
+          this.userAnswer.ratio1 = r1.ratio;
+        } else {
+          this.userAnswer.ratio2 = r2.ratio;
+        }
         changed = true;
       } else if (drill === 'angle') {
         const g = this.getAngleGeom();
@@ -471,7 +573,7 @@
 
       if (changed) {
         this.render();
-        if (this.callbacks.onAnswerChange) this.callbacks.onAnswerChange(true);
+        if (this.callbacks.onAnswerChange) this.callbacks.onAnswerChange(this.hasAnswer());
       }
     }
 
@@ -495,6 +597,7 @@
       if (this.spec) {
         switch (this.spec.drill) {
           case 'proportion': this.renderProportion(ctx); break;
+          case 'dualSegment': this.renderDualSegment(ctx); break;
           case 'angle': this.renderAngle(ctx); break;
           case 'aspect': this.renderAspect(ctx); break;
           case 'triangulation': this.renderTriangulation(ctx); break;
@@ -658,6 +761,115 @@
           ctx.stroke();
         }
       }
+    }
+
+    /* ---- Render 1.5: Dual-Segment Point & Connect ---- */
+    renderDualSegment(ctx) {
+      const c = this.colors;
+      const { ref, draw } = this.getDualSegmentGeom();
+
+      const drawSegWithTicks = (a, b, color, label) => {
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        this.drawEndTick(ctx, a, ang, 14, color);
+        this.drawEndTick(ctx, b, ang, 14, color);
+        if (label) {
+          ctx.font = '700 11px -apple-system, sans-serif';
+          ctx.fillStyle = c.textMuted;
+          ctx.textAlign = 'center';
+          ctx.fillText(label, a.x - Math.cos(ang) * 16, a.y - Math.sin(ang) * 16 + 4);
+        }
+      };
+
+      // Reference pair + connecting chord
+      drawSegWithTicks(ref.l1a, ref.l1b, c.ref, 'L1');
+      drawSegWithTicks(ref.l2a, ref.l2b, c.ref, 'L2');
+
+      ctx.strokeStyle = c.primary;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(ref.p1.x, ref.p1.y);
+      ctx.lineTo(ref.p2.x, ref.p2.y);
+      ctx.stroke();
+      this.drawDot(ctx, ref.p1, 5.5, c.primary, c.bg);
+      this.drawDot(ctx, ref.p2, 5.5, c.primary, c.bg);
+
+      // Practice pair
+      drawSegWithTicks(draw.l1a, draw.l1b, c.refDim, "L1'");
+      drawSegWithTicks(draw.l2a, draw.l2b, c.refDim, "L2'");
+
+      const ans = this.userAnswer;
+      const hasP1 = ans && ans.ratio1 !== null;
+      const hasP2 = ans && ans.ratio2 !== null;
+
+      if (!hasP1 && !hasP2 && !this.activeStroke) {
+        ctx.font = '500 13px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillStyle = c.textMuted;
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          this.sketchMode ? "一笔徒手画出穿过 L1' 与 L2' 的连线" : "在 L1' 与 L2' 上分别点选（或直接拖线连接）",
+          this.drawBox.x + this.drawBox.w / 2,
+          this.drawBox.y + this.drawBox.h - 28
+        );
+      }
+
+      const up1 = hasP1 ? {
+        x: draw.l1a.x + (draw.l1b.x - draw.l1a.x) * ans.ratio1,
+        y: draw.l1a.y + (draw.l1b.y - draw.l1a.y) * ans.ratio1
+      } : null;
+      const up2 = hasP2 ? {
+        x: draw.l2a.x + (draw.l2b.x - draw.l2a.x) * ans.ratio2,
+        y: draw.l2a.y + (draw.l2b.y - draw.l2a.y) * ans.ratio2
+      } : null;
+
+      // Ground-truth overlay on reveal
+      if (this.revealed) {
+        if (up1) {
+          ctx.strokeStyle = c.danger;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(up1.x, up1.y);
+          ctx.lineTo(draw.p1.x, draw.p1.y);
+          ctx.stroke();
+        }
+        if (up2) {
+          ctx.strokeStyle = c.danger;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(up2.x, up2.y);
+          ctx.lineTo(draw.p2.x, draw.p2.y);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = c.truth;
+        ctx.lineWidth = 2.75;
+        ctx.beginPath();
+        ctx.moveTo(draw.p1.x, draw.p1.y);
+        ctx.lineTo(draw.p2.x, draw.p2.y);
+        ctx.stroke();
+        this.drawDot(ctx, draw.p1, 6, c.truth, c.bg);
+        this.drawDot(ctx, draw.p2, 6, c.truth, c.bg);
+      }
+
+      // User connecting line + markers
+      if (up1 && up2) {
+        ctx.strokeStyle = c.user;
+        ctx.lineWidth = this.sketchMode ? 2 : 2.5;
+        ctx.setLineDash(this.sketchMode ? [6, 4] : []);
+        ctx.beginPath();
+        ctx.moveTo(up1.x, up1.y);
+        ctx.lineTo(up2.x, up2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (up1) this.drawDot(ctx, up1, 6, c.user, c.bg);
+      if (up2) this.drawDot(ctx, up2, 6, c.user, c.bg);
     }
 
     /* ---- Render 2: Angle Sighting ---- */

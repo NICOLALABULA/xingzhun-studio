@@ -10,7 +10,7 @@
     const drillSelect = document.getElementById('chart-drill-select');
     const diffSelect = document.getElementById('chart-diff-select');
 
-    if (defaultDrill && ['proportion', 'angle', 'aspect', 'triangulation'].includes(defaultDrill)) {
+    if (defaultDrill && ['proportion', 'dualSegment', 'angle', 'aspect', 'triangulation'].includes(defaultDrill)) {
       drillSelect.value = defaultDrill;
     }
 
@@ -144,7 +144,7 @@
 
   function renderBiasCards() {
     const grid = document.getElementById('bias-grid');
-    const drills = ['proportion', 'angle', 'aspect', 'triangulation'];
+    const drills = ['proportion', 'dualSegment', 'angle', 'aspect', 'triangulation'];
     grid.innerHTML = drills.map((d) => {
       const meta = Drills.DRILL_META[d];
       const diag = Storage.getBiasDiagnosis(d);
