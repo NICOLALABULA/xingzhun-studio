@@ -1,0 +1,10 @@
+{
+  "name": "型准工作室 · Sighting Studio",
+  "short_name": "型准工作室",
+  "description": "面向画师与iPad的型准专项训练程序：比例、角度、宽高比、三角定位与实时进步追踪",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#141518",
+  "theme_color": "#141518",
+  "orientation": "any"
+}

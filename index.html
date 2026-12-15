@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="studio">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="型准工作室" />
+  <meta name="theme-color" content="#141518" />
+  <title>型准工作室 · Sighting Studio</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Studio Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" stroke-width="1.75"/>
+            <line x1="3" y1="15" x2="21" y2="7" stroke="#38bdf8" stroke-width="1.75"/>
+            <circle cx="13.5" cy="10.3" r="2.2" fill="#34d399"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <span class="brand-title">型准工作室</span>
+          <span class="brand-sub">SIGHTING STUDIO</span>
+        </div>
+      </div>
+
+      <!-- Drill Selector Tabs -->
+      <nav class="drill-nav" role="tablist" aria-label="练习项目">
+        <button class="drill-tab active" data-mode="proportion" role="tab">
+          <span class="tab-dot"></span>比例复刻
+        </button>
+        <button class="drill-tab" data-mode="angle" role="tab">
+          <span class="tab-dot"></span>角度复刻
+        </button>
+        <button class="drill-tab" data-mode="aspect" role="tab">
+          <span class="tab-dot"></span>宽高比
+        </button>
+        <button class="drill-tab" data-mode="triangulation" role="tab">
+          <span class="tab-dot"></span>三角定位
+        </button>
+        <button class="drill-tab warmup-tab" data-mode="warmup" role="tab">
+          <span class="tab-icon">⚡</span>每日热身
+        </button>
+        <button class="drill-tab study-tab" data-mode="study" role="tab">
+          <span class="tab-icon">🖼️</span>临摹叠图
+        </button>
+      </nav>
+
+      <!-- Right Controls -->
+      <div class="topbar-actions">
+        <div class="difficulty-group" id="difficulty-group" role="group" aria-label="难度梯度">
+          <button class="diff-btn" data-diff="easy">入门</button>
+          <button class="diff-btn active" data-diff="normal">标准</button>
+          <button class="diff-btn" data-diff="hard">硬核</button>
+        </div>
+
+        <button id="btn-sketch-mode" class="icon-pill" title="手绘自由画线拟合模式（适合 Apple Pencil 徒手练型）" aria-pressed="false">
+          <span class="pill-dot"></span>
+          <span class="pill-label">手绘拟合</span>
+        </button>
+
+        <button id="btn-instant" class="icon-pill" title="松手即自动提交评分（适合iPad快速连练）" aria-pressed="false">
+          <span class="pill-dot"></span>
+          <span class="pill-label">松手即评</span>
+        </button>
+
+        <button id="btn-analytics" class="icon-btn primary-subtle" title="进步档案与存档管理">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18"/>
+            <path d="M7 15l4-4 3 3 6-7"/>
+          </svg>
+          <span>进步档案</span>
+        </button>
+
+        <button id="btn-theme" class="icon-btn" title="切换深灰工作室 / 素描纸主题" aria-label="切换主题">
+          <svg id="icon-theme-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Session Strip (compact telemetry & warmup progress) -->
+    <div id="drill-strip" class="session-strip">
+      <div class="strip-left">
+        <span id="drill-prompt" class="drill-prompt">观察左侧线段标记的比例，在右侧线段上点出相同比例位置</span>
+      </div>
+      <div class="strip-right">
+        <div id="warmup-progress-wrap" class="warmup-progress hidden">
+          <span id="warmup-counter">1 / 12</span>
+          <div class="progress-track">
+            <div id="warmup-bar" class="progress-fill" style="width: 8%"></div>
+          </div>
+        </div>
+        <div class="live-metrics">
+          <span class="metric-chip" id="chip-streak" title="当前连续练习题数">本次 <strong id="val-session-count">0</strong> 题</span>
+          <span class="metric-chip" id="chip-avg" title="当前练习历史平均误差">历史均值 <strong id="val-hist-avg">--</strong></span>
+          <span class="metric-chip trend-chip" id="chip-trend" title="近10题与前期对比的进步趋势">
+            <strong id="val-trend-badge">积累数据中</strong>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Study Mode Toolbar (shown only in 临摹叠图 mode) -->
+    <div id="study-toolbar" class="session-strip study-toolbar hidden">
+      <div class="study-group">
+        <label class="study-chip upload-chip">
+          📂 上传参考图
+          <input id="input-study-image" type="file" accept="image/*" hidden />
+        </label>
+        <button class="study-chip preset-btn active" data-preset="sculptural">预设 · 石膏切面</button>
+        <button class="study-chip preset-btn" data-preset="stilllife">预设 · 静物负形</button>
+      </div>
+      <div class="study-group">
+        <div class="tool-segmented" role="group" aria-label="起稿工具">
+          <button class="tool-seg-btn active" data-tool="polyline">折线起稿</button>
+          <button class="tool-seg-btn" data-tool="line">单直线</button>
+          <button class="tool-seg-btn" data-tool="freehand">自由硬笔</button>
+        </div>
+        <button id="btn-study-grid" class="study-chip" aria-pressed="false">辅助网格</button>
+      </div>
+    </div>
+
+    <!-- Main Interactive Canvas Area -->
+    <main class="stage-wrap">
+      <canvas id="practice-canvas" aria-label="型准练习画布"></canvas>
+      <canvas id="study-canvas" class="hidden" aria-label="参考图临摹叠图画布"></canvas>
+
+      <!-- Floating Real-time Result Card (appears after submit) -->
+      <div id="result-banner" class="result-banner hidden" aria-live="polite">
+        <div class="result-grade" id="res-grade">S</div>
+        <div class="result-body">
+          <div class="result-main-row">
+            <span class="result-error" id="res-error">误差 0.8%</span>
+            <span class="result-delta" id="res-delta">比历史均值准 1.2% ↑</span>
+          </div>
+          <div class="result-sub-row" id="res-hint">偏差方向：略偏右 (+0.8%)</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Action Dock (Drill Mode) -->
+    <footer id="drill-dock" class="bottom-dock">
+      <div class="dock-left">
+        <span class="legend-item"><i class="swatch swatch-ref"></i>参考目标</span>
+        <span class="legend-item"><i class="swatch swatch-user"></i>你的作答</span>
+        <span class="legend-item"><i class="swatch swatch-truth"></i>标准真值</span>
+      </div>
+
+      <div class="dock-center">
+        <button id="btn-reset-attempt" class="dock-btn secondary" disabled>重画</button>
+        <button id="btn-submit" class="dock-btn primary" disabled>提交检验</button>
+        <button id="btn-next" class="dock-btn accent hidden">下一题 →</button>
+      </div>
+
+      <div class="dock-right">
+        <span id="save-status" class="save-indicator">● 已自动存档</span>
+      </div>
+    </footer>
+
+    <!-- Bottom Action Dock (Study Mode) -->
+    <footer id="study-dock" class="bottom-dock study-dock hidden">
+      <div class="study-dock-group">
+        <button id="btn-study-undo" class="dock-btn secondary compact-btn" disabled>撤销</button>
+        <button id="btn-study-break" class="dock-btn secondary compact-btn" disabled title="结束当前折线并开始新的一段">新起一段</button>
+        <button id="btn-study-clear" class="dock-btn danger-outline compact-btn" disabled>清空</button>
+      </div>
+
+      <div class="study-dock-group study-check-group">
+        <button id="btn-study-overlay" class="dock-btn overlay-btn compact-btn" aria-pressed="false">
+          👁️ 一键叠图对比
+        </button>
+        <div id="overlay-slider-wrap" class="slider-wrap hidden">
+          <input id="input-overlay-opacity" type="range" min="10" max="90" value="45" aria-label="叠图透明度" />
+          <span id="val-overlay-opacity">45%</span>
+        </div>
+        <button id="btn-study-flip" class="dock-btn flip-btn compact-btn" aria-pressed="false">
+          ⇄ 水平翻转检错
+        </button>
+        <button id="btn-study-upside" class="dock-btn secondary compact-btn" aria-pressed="false" title="倒置180°训练纯负形观察">
+          ↻ 倒置
+        </button>
+      </div>
+
+      <div class="study-dock-group">
+        <button id="btn-study-export" class="dock-btn secondary compact-btn">导出对比图</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Analytics & Save Manager Modal -->
+  <div id="analytics-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-title">进步档案与视觉偏差诊断</h2>
+          <p class="modal-subtitle">所有练习自动本地存档，支持导出 JSON 备份</p>
+        </div>
+        <button id="btn-close-modal" class="close-btn" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="modal-content">
+        <!-- Overview KPIs -->
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">累计练习</span>
+            <strong class="kpi-value" id="kpi-total">0</strong>
+            <span class="kpi-foot" id="kpi-today">今日 0 题</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">连续打卡</span>
+            <strong class="kpi-value" id="kpi-streak">0 天</strong>
+            <span class="kpi-foot" id="kpi-best-streak">最高 0 天</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">综合 S 级率</span>
+            <strong class="kpi-value" id="kpi-srate">--</strong>
+            <span class="kpi-foot" id="kpi-recent-srate">近20题 --</span>
+          </div>
+          <div class="kpi-card highlight-card">
+            <span class="kpi-label">近期进步评估</span>
+            <strong class="kpi-value" id="kpi-progress">待评估</strong>
+            <span class="kpi-foot" id="kpi-progress-desc">每个项目练满6题解锁</span>
+          </div>
+        </section>
+
+        <!-- Trend Chart Section -->
+        <section class="analytics-section">
+          <div class="section-head">
+            <h3>误差下降趋势（越低越准）</h3>
+            <div class="filter-row">
+              <select id="chart-drill-select" class="studio-select">
+                <option value="proportion">线段比例复刻</option>
+                <option value="angle">角度精准复刻</option>
+                <option value="aspect">矩形宽高比</option>
+                <option value="triangulation">三角定位</option>
+              </select>
+              <select id="chart-diff-select" class="studio-select">
+                <option value="all">全部难度</option>
+                <option value="easy">入门</option>
+                <option value="normal">标准</option>
+                <option value="hard">硬核</option>
+              </select>
+            </div>
+          </div>
+          <div id="trend-chart-container" class="chart-box">
+            <!-- SVG chart rendered by JS -->
+          </div>
+          <div id="chart-summary-row" class="chart-summary-row"></div>
+        </section>
+
+        <!-- Systematic Bias Diagnosis -->
+        <section class="analytics-section">
+          <div class="section-head">
+            <h3>系统性视觉偏差诊断</h3>
+            <span class="section-note">基于带符号误差统计，帮你发现固定画歪习惯</span>
+          </div>
+          <div id="bias-grid" class="bias-grid">
+            <!-- Rendered by JS -->
+          </div>
+        </section>
+
+        <!-- Save File Management -->
+        <section class="analytics-section save-section">
+          <div class="section-head">
+            <h3>存档管理</h3>
+            <span class="section-note" id="storage-meta">本地存档正常</span>
+          </div>
+          <div class="save-actions">
+            <button id="btn-export-save" class="dock-btn secondary">导出存档 (.json)</button>
+            <label class="dock-btn secondary file-btn">
+              导入存档 (.json)
+              <input id="input-import-save" type="file" accept=".json,application/json" hidden />
+            </label>
+            <button id="btn-clear-save" class="dock-btn danger-outline">清空存档</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily Warmup Summary Modal -->
+  <div id="warmup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-panel compact-modal">
+      <div class="modal-header">
+        <div>
+          <h2>⚡ 每日热身完成</h2>
+          <p class="modal-subtitle" id="warmup-summary-sub">本次共完成 12 题综合型准热身</p>
+        </div>
+        <button id="btn-close-warmup" class="close-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-content">
+        <div id="warmup-summary-body" class="warmup-summary-body"></div>
+        <div class="warmup-modal-actions">
+          <button id="btn-warmup-again" class="dock-btn primary">再来一组热身</button>
+          <button id="btn-warmup-stats" class="dock-btn secondary">查看详细档案</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/storage.js"></script>
+  <script src="./js/drills.js"></script>
+  <script src="./js/canvas.js"></script>
+  <script src="./js/study.js"></script>
+  <script src="./js/analytics.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
